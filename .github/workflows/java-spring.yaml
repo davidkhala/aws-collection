@@ -1,0 +1,73 @@
+name: java-spring
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'java/spring/**'
+      - '.github/workflows/java-spring.yaml'
+    tags:
+      - 'java-spring-v*'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'java/spring/**'
+      - '.github/workflows/java-spring.yaml'
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Optional release version (e.g. 0.1.0) to publish to Maven Central'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Format & Test (Java 25)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25, Gradle wrapper, and run spotlessCheck + test
+        uses: davidkhala/setup-gradle@main
+        with:
+          java-version: '25'
+          gradle-version: wrapper
+          working-directory: java/spring
+          tasks: 'spotlessCheck test'
+
+  publish:
+    name: Publish to Maven Central
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/java-spring-v') || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25 and Gradle
+        uses: davidkhala/setup-gradle@main
+        with:
+          java-version: '25'
+          gradle-version: wrapper
+          working-directory: java/spring
+          tasks: 'help'
+
+      - name: Publish to Maven Central
+        working-directory: java/spring
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.SIGNING_IN_MEMORY_KEY_ID }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_IN_MEMORY_KEY_PASSWORD }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/java-spring-v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/java-spring-v}"
+          else
+            VERSION="${{ inputs.release_version }}"
+          fi
+          ./gradlew publishToMavenCentral -PreleaseVersion="${VERSION}" --no-configuration-cache

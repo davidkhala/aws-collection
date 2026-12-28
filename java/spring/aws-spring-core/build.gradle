@@ -1,0 +1,22 @@
+description = 'Core Spring Boot 4 auto-configuration and AWS SDK v2 client helpers'
+
+dependencies {
+    api platform("software.amazon.awssdk:bom:${awsSdkVersion}")
+    api 'software.amazon.awssdk:auth'
+    api 'software.amazon.awssdk:aws-core'
+    api 'software.amazon.awssdk:regions'
+    api 'software.amazon.awssdk:sdk-core'
+    runtimeOnly('software.amazon.awssdk:sts') {
+        exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+    }
+
+    implementation platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
+    api 'org.springframework.boot:spring-boot-autoconfigure'
+
+    annotationProcessor platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

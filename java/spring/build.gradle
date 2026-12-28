@@ -1,0 +1,82 @@
+plugins {
+    id 'com.diffplug.spotless' version '8.12.0' apply false
+    id 'com.vanniktech.maven.publish' version '0.37.0' apply false
+}
+
+subprojects {
+    apply plugin: 'java-library'
+    apply plugin: 'com.diffplug.spotless'
+    apply plugin: 'com.vanniktech.maven.publish'
+
+    group = rootProject.property('group')
+    version = findProperty('releaseVersion') ?: rootProject.property('version')
+
+    repositories {
+        mavenCentral()
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = 25
+        options.compilerArgs << '-parameters'
+    }
+
+    spotless {
+        java {
+            googleJavaFormat()
+        }
+    }
+
+    tasks.named('test') {
+        useJUnitPlatform()
+        testLogging {
+            events 'failed'
+            exceptionFormat 'full'
+        }
+    }
+
+    mavenPublishing {
+        publishToMavenCentral(true)
+
+        if (findProperty('signingInMemoryKey')
+                || findProperty('signing.keyId')
+                || gradle.startParameter.taskNames.any { it.contains('MavenCentral') }) {
+            signAllPublications()
+        }
+
+        pom {
+            name = project.name
+            description = project.provider { project.description ?: 'AWS SDK for Java v2 Spring Boot integration' }
+            inceptionYear = '2026'
+            url = 'https://github.com/davidkhala/aws-collection'
+
+            licenses {
+                license {
+                    name = 'The Apache License, Version 2.0'
+                    url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                    distribution = 'repo'
+                }
+            }
+
+            developers {
+                developer {
+                    id = 'davidkhala'
+                    name = 'David Liu'
+                    url = 'https://github.com/davidkhala'
+                }
+            }
+
+            scm {
+                url = 'https://github.com/davidkhala/aws-collection'
+                connection = 'scm:git:https://github.com/davidkhala/aws-collection.git'
+                developerConnection = 'scm:git:ssh://git@github.com/davidkhala/aws-collection.git'
+            }
+        }
+    }
+}

@@ -24,13 +24,17 @@ export class SQS extends AWSClass {
 	 *
 	 * @param {string} QueueName
 	 * @param {boolean} [isFifo] Designates a queue as FIFO
+	 * @param {number} [delaySeconds] Default delivery delay (0-900 seconds)
 	 * @return {Promise<String>} QueueUrl
 	 */
-	async create(QueueName, isFifo) {
+	async create(QueueName, isFifo, delaySeconds) {
 		const opts = {
 			QueueName,
 			Attributes: {}
 		};
+		if (delaySeconds !== undefined) {
+			opts.Attributes.DelaySeconds = String(delaySeconds);
+		}
 		if (isFifo) {
 			opts.Attributes.FifoQueue = true.toString();
 			opts.Attributes.ContentBasedDeduplication = true.toString();
@@ -108,18 +112,20 @@ export class SQS extends AWSClass {
 
 	/**
 	 * @param {string} message
-	 * @param {number} [timeout] in milliseconds
+	 * @param {number} [timeout] Message timer in milliseconds. Omit to inherit the queue delay.
 	 * @param [groupId] fifo only, invalid for standard queue
 	 */
-	async send(message, {timeout = 0, groupId = 'default'} = {}) {
+	async send(message, {timeout, groupId = 'default'} = {}) {
 		const {QueueUrl} = this;
 		const opts = {
 			MessageBody: message,
 			QueueUrl,
-			DelaySeconds: timeout / 1000,
 		};
 		if (this.isFIFO()) {
+			if (timeout) throw new Error('FIFO queues only support queue-level delays');
 			opts.MessageGroupId = groupId;
+		} else if (timeout !== undefined) {
+			opts.DelaySeconds = timeout / 1000;
 		}
 		return await this.sendCommand(opts, SendMessageCommand);
 	}

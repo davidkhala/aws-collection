@@ -15,7 +15,7 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 @EnableConfigurationProperties(AwsProperties.class)
 public class AwsCoreAutoConfiguration {
 
-  @Bean
+  @Bean(destroyMethod = "close")
   @ConditionalOnMissingBean
   public AwsCredentialsProvider awsCredentialsProvider() {
     return DefaultCredentialsProvider.builder().build();

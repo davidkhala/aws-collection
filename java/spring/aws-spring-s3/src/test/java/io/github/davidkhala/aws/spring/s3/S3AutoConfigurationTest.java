@@ -1,16 +1,24 @@
 package io.github.davidkhala.aws.spring.s3;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.github.davidkhala.aws.spring.core.AwsCoreAutoConfiguration;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import software.amazon.awssdk.auth.credentials.AnonymousCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 class S3AutoConfigurationTest {
 
@@ -21,16 +29,45 @@ class S3AutoConfigurationTest {
           .withBean(AwsCredentialsProvider.class, AnonymousCredentialsProvider::create);
 
   @Test
-  void registersS3ClientAndStorageServiceWithS3Region() {
+  void registersS3ClientAndStorageFactoryWithoutGlobalStorageService() {
     contextRunner
-        .withPropertyValues("aws.spring.s3.region=ap-east-1", "aws.spring.s3.bucket=test-bucket")
+        .withPropertyValues(
+            "aws.spring.s3.region=ap-east-1", "aws.spring.s3.kms-key-id=alias/default-kms")
         .run(context -> {
           assertThat(context).hasSingleBean(S3Client.class);
-          assertThat(context).hasSingleBean(S3StorageService.class);
+          assertThat(context).hasSingleBean(S3StorageFactory.class);
+          assertThat(context).doesNotHaveBean(S3StorageService.class);
           assertThat(context.getBean(S3Client.class).serviceClientConfiguration().region())
               .isEqualTo(Region.AP_EAST_1);
-          assertThat(context.getBean(S3Properties.class).bucket()).isEqualTo("test-bucket");
+
+          S3StorageFactory factory = context.getBean(S3StorageFactory.class);
+          assertThat(factory.forBucket("uploads").bucket()).isEqualTo("uploads");
         });
+  }
+
+  @Test
+  void factoryAppliesDefaultAndCustomKmsKeyIds() {
+    S3Client mockClient = mock(S3Client.class);
+    when(mockClient.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+        .thenReturn(PutObjectResponse.builder().eTag("etag").build());
+
+    S3StorageFactory factory = new S3StorageFactory(mockClient, "alias/default-kms");
+    factory.forBucket("uploads").uploadBytes("a.txt", new byte[] {1}, "text/plain");
+    factory
+        .forBucketWithKms("reports", "alias/custom-kms")
+        .uploadBytes("b.txt", new byte[] {2}, "text/plain");
+
+    ArgumentCaptor<PutObjectRequest> reqCap = ArgumentCaptor.forClass(PutObjectRequest.class);
+    verify(mockClient, org.mockito.Mockito.times(2))
+        .putObject(reqCap.capture(), any(RequestBody.class));
+
+    assertThat(reqCap.getAllValues().get(0).bucket()).isEqualTo("uploads");
+    assertThat(reqCap.getAllValues().get(0).serverSideEncryption())
+        .isEqualTo(ServerSideEncryption.AWS_KMS);
+    assertThat(reqCap.getAllValues().get(0).ssekmsKeyId()).isEqualTo("alias/default-kms");
+
+    assertThat(reqCap.getAllValues().get(1).bucket()).isEqualTo("reports");
+    assertThat(reqCap.getAllValues().get(1).ssekmsKeyId()).isEqualTo("alias/custom-kms");
   }
 
   @Test
@@ -39,6 +76,7 @@ class S3AutoConfigurationTest {
         .withPropertyValues("aws.spring.region=us-east-1")
         .run(context -> {
           assertThat(context).hasSingleBean(S3Client.class);
+          assertThat(context).hasSingleBean(S3StorageFactory.class);
           assertThat(context.getBean(S3Client.class).serviceClientConfiguration().region())
               .isEqualTo(Region.US_EAST_1);
         });
@@ -50,26 +88,24 @@ class S3AutoConfigurationTest {
         .withPropertyValues("aws.spring.s3.enabled=false")
         .run(context -> {
           assertThat(context).doesNotHaveBean(S3Client.class);
-          assertThat(context).doesNotHaveBean(S3StorageService.class);
+          assertThat(context).doesNotHaveBean(S3StorageFactory.class);
         });
   }
 
   @Test
   void backsOffWhenCustomBeansAreProvided() {
     S3Client customClient = mock(S3Client.class);
-    S3StorageService customService =
-        new S3StorageService(
-            customClient, new S3Properties(true, "ap-east-1", "", "", "", false, null, null));
+    S3StorageFactory customFactory = new S3StorageFactory(customClient, "");
 
     contextRunner
         .withPropertyValues("aws.spring.s3.region=ap-east-1")
         .withBean("customS3Client", S3Client.class, () -> customClient)
-        .withBean("customS3StorageService", S3StorageService.class, () -> customService)
+        .withBean("customS3StorageFactory", S3StorageFactory.class, () -> customFactory)
         .run(context -> {
           assertThat(context).hasSingleBean(S3Client.class);
-          assertThat(context).hasSingleBean(S3StorageService.class);
+          assertThat(context).hasSingleBean(S3StorageFactory.class);
           assertThat(context.getBean(S3Client.class)).isSameAs(customClient);
-          assertThat(context.getBean(S3StorageService.class)).isSameAs(customService);
+          assertThat(context.getBean(S3StorageFactory.class)).isSameAs(customFactory);
         });
   }
 }

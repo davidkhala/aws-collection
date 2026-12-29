@@ -7,7 +7,7 @@ Lightweight Spring Boot 4 / Java 25 auto-configuration starters wrapping the off
 | Artifact | Description |
 |---|---|
 | `io.github.davidkhala:aws-spring-core` | Shared `aws.spring.*` properties, `DefaultCredentialsProvider` (`sts` on runtime classpath for EKS Pod Identity / IRSA), and client builder helpers |
-| `io.github.davidkhala:aws-spring-s3` | `S3Client` auto-configuration and `S3StorageService` (`aws.spring.s3.*`) |
+| `io.github.davidkhala:aws-spring-s3` | `S3Client` + `S3StorageFactory` auto-configuration and bucket-bound `S3StorageService` (`aws.spring.s3.*`) |
 
 ## Usage (Gradle)
 
@@ -21,6 +21,31 @@ dependencies {
 }
 ```
 
+### Multi-Bucket `S3StorageFactory` & `S3StorageService` API
+
+`S3AutoConfiguration` registers a shared `S3Client` and `S3StorageFactory`. Each domain service injects `S3StorageFactory` and binds its own bucket (zero repeated client/KMS config, no `@Qualifier` needed):
+
+```java
+@Service
+public class ReportStorage {
+  private final S3StorageService s3;
+
+  public ReportStorage(S3StorageFactory factory, @Value("${app.reports.bucket}") String bucket) {
+    this.s3 = factory.forBucket(bucket); // uses shared S3Client & default aws.spring.s3.kms-key-id
+    // Or override KMS per bucket: factory.forBucketWithKms(bucket, customKmsKeyId)
+  }
+}
+```
+
+`S3StorageService` exposes non-overloaded operations bound to its constructor bucket:
+- `bucket()`
+- `uploadBytes(key, content, contentType)`
+- `uploadStream(key, content, contentLength, contentType)`
+- `download(key)`
+- `openStream(key)`
+- `exists(key)`
+- `delete(key)`
+
 ### Configuration Properties
 
 ```yaml
@@ -33,7 +58,6 @@ aws:
     s3:
       enabled: true
       region: ${AWS_S3_REGION:}
-      bucket: ${AWS_S3_BUCKET:}
       kms-key-id: ${AWS_S3_KMS_KEY_ID:}
       endpoint: ${AWS_S3_ENDPOINT:}
       path-style-access: ${AWS_S3_PATH_STYLE_ACCESS:false}
@@ -47,12 +71,6 @@ aws:
 
 ## Releasing to Maven Central (Sonatype Central Portal)
 
-1. Verify namespace `io.github.davidkhala` in [Sonatype Central Portal](https://central.sonatype.com/) and generate a Portal User Token.
-2. Generate/export an ASCII-armored GPG private key (`gpg --export-secret-keys --armor <KEY_ID>`).
-3. Configure GitHub Actions repository secrets in `davidkhala/aws-collection`:
-   - `MAVEN_CENTRAL_USERNAME`
-   - `MAVEN_CENTRAL_PASSWORD`
-   - `SIGNING_IN_MEMORY_KEY`
-   - `SIGNING_IN_MEMORY_KEY_ID` (last 8 hex chars of key fingerprint)
-   - `SIGNING_IN_MEMORY_KEY_PASSWORD`
-4. Push a tag matching `java-spring-v*` (for example `java-spring-v0.1.0`) or trigger `workflow_dispatch` on `.github/workflows/java-spring.yaml`.
+1. Verify namespace `io.github.davidkhala` in [Sonatype Central Portal](https://central.sonatype.com/).
+2. Configure the 5 GitHub Actions repository secrets (`MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_IN_MEMORY_KEY`, `SIGNING_IN_MEMORY_KEY_ID`, `SIGNING_IN_MEMORY_KEY_PASSWORD`), for example via `java-common/scripts/maven_central_setup.py apply --repo davidkhala/aws-collection`.
+3. Push a tag matching `java-spring-v*` (for example `java-spring-v0.1.0`) or trigger `workflow_dispatch` on `.github/workflows/java-spring.yaml` (which publishes via `davidkhala/publish-maven-central@main`).

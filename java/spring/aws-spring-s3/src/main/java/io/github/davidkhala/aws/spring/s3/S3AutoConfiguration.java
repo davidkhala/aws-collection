@@ -14,7 +14,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
 import software.amazon.awssdk.services.s3.S3Configuration;
 
-/** Spring Boot auto-configuration for Amazon S3 ({@link S3Client} and {@link S3StorageService}). */
+/** Spring Boot auto-configuration for Amazon S3 ({@link S3Client} and {@link S3StorageFactory}). */
 @AutoConfiguration(after = AwsCoreAutoConfiguration.class)
 @ConditionalOnClass(S3Client.class)
 @ConditionalOnProperty(
@@ -50,7 +50,7 @@ public class S3AutoConfiguration {
 
   @Bean
   @ConditionalOnMissingBean
-  public S3StorageService s3StorageService(S3Client s3Client, S3Properties properties) {
-    return new S3StorageService(s3Client, properties);
+  public S3StorageFactory s3StorageFactory(S3Client s3Client, S3Properties properties) {
+    return new S3StorageFactory(s3Client, properties.kmsKeyId());
   }
 }

@@ -8,8 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param enabled whether S3 auto-configuration is enabled (defaults to {@code true})
  * @param region optional S3-specific AWS region override
- * @param bucket optional default bucket name
- * @param kmsKeyId optional AWS KMS key ID or alias for server-side encryption
+ * @param kmsKeyId optional default AWS KMS key ID or alias for server-side encryption
  * @param endpoint optional S3 endpoint override URL
  * @param pathStyleAccess whether to enable S3 path-style addressing
  * @param apiCallTimeout optional S3-specific total API call timeout
@@ -19,7 +18,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record S3Properties(
     Boolean enabled,
     String region,
-    String bucket,
     String kmsKeyId,
     String endpoint,
     boolean pathStyleAccess,
@@ -29,7 +27,6 @@ public record S3Properties(
   public S3Properties {
     enabled = enabled == null ? Boolean.TRUE : enabled;
     region = region == null ? "" : region.trim();
-    bucket = bucket == null ? "" : bucket.trim();
     kmsKeyId = kmsKeyId == null ? "" : kmsKeyId.trim();
     endpoint = endpoint == null ? "" : endpoint.trim();
   }

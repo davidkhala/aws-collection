@@ -12,8 +12,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -31,6 +33,15 @@ import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 class S3StorageServiceTest {
 
+  private static S3Exception status(int code, String errorCode) {
+    return (S3Exception)
+        S3Exception.builder()
+            .statusCode(code)
+            .message("s3 " + code)
+            .awsErrorDetails(AwsErrorDetails.builder().errorCode(errorCode).build())
+            .build();
+  }
+
   @Test
   void constructorValidatesInputsAndTrimsBucket() {
     S3Client s3 = mock(S3Client.class);
@@ -44,6 +55,7 @@ class S3StorageServiceTest {
 
     S3StorageService service = new S3StorageService(s3, "  my-bucket  ", null);
     assertThat(service.bucket()).isEqualTo("my-bucket");
+    assertThat(service.uri("  a/b.txt  ")).isEqualTo("s3://my-bucket/a/b.txt");
   }
 
   @Test
@@ -67,11 +79,44 @@ class S3StorageServiceTest {
     assertThat(req.bucket()).isEqualTo("example-upload-bucket");
     assertThat(req.key()).isEqualTo("202612/file.zip");
     assertThat(req.contentType()).isEqualTo("application/zip");
+    assertThat(req.ifNoneMatch()).isNull();
     assertThat(req.serverSideEncryption()).isEqualTo(ServerSideEncryption.AWS_KMS);
     assertThat(req.ssekmsKeyId()).isEqualTo("alias/example-kms");
     try (var in = bodyCap.getValue().contentStreamProvider().newStream()) {
       assertThat(in.readAllBytes()).isEqualTo(payload);
     }
+  }
+
+  @Test
+  void uploadBytesIfAbsentAndStreamIfAbsentHandleConditionalPut() {
+    S3Client s3 = mock(S3Client.class);
+    when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+        .thenReturn(PutObjectResponse.builder().eTag("etag-new").build())
+        .thenThrow(status(412, "PreconditionFailed"))
+        .thenThrow(status(500, "InternalError"));
+
+    S3StorageService service = new S3StorageService(s3, "example-reports-bucket", "");
+    byte[] payload = "data".getBytes(StandardCharsets.UTF_8);
+
+    Optional<PutObjectResponse> created =
+        service.uploadBytesIfAbsent("203001_csv.zip", payload, "application/zip");
+    assertThat(created).isPresent();
+    assertThat(created.get().eTag()).isEqualTo("etag-new");
+
+    ArgumentCaptor<PutObjectRequest> reqCap = ArgumentCaptor.forClass(PutObjectRequest.class);
+    verify(s3).putObject(reqCap.capture(), any(RequestBody.class));
+    assertThat(reqCap.getValue().ifNoneMatch()).isEqualTo("*");
+
+    assertThat(
+            service.uploadStreamIfAbsent(
+                "203001_csv.zip",
+                new ByteArrayInputStream(payload),
+                payload.length,
+                "application/zip"))
+        .isEmpty();
+
+    assertThatThrownBy(() -> service.uploadBytesIfAbsent("203001_csv.zip", payload, null))
+        .isInstanceOf(S3Exception.class);
   }
 
   @Test
@@ -101,16 +146,48 @@ class S3StorageServiceTest {
   }
 
   @Test
-  void downloadReturnsBytesOrEmptyOnNoSuchKey() {
+  void downloadReturnsBytesOrEmptyOnNoSuchKeyAnd404() {
     S3Client s3 = mock(S3Client.class);
     byte[] expected = "data".getBytes(StandardCharsets.UTF_8);
     when(s3.getObjectAsBytes(any(GetObjectRequest.class)))
         .thenReturn(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), expected))
-        .thenThrow(NoSuchKeyException.builder().message("missing").build());
+        .thenThrow(NoSuchKeyException.builder().message("missing").build())
+        .thenThrow(status(404, "NotFound"));
 
     S3StorageService service = new S3StorageService(s3, "default-bucket", "");
     assertThat(service.download("templates/a.xlsx")).contains(expected);
     assertThat(service.download("templates/missing.xlsx")).isEmpty();
+    assertThat(service.download("templates/missing404.xlsx")).isEmpty();
+  }
+
+  @Test
+  void treatForbiddenAsAbsentControls403Behavior() {
+    S3Client s3 = mock(S3Client.class);
+    when(s3.headObject(any(HeadObjectRequest.class))).thenThrow(status(403, "AccessDenied"));
+    when(s3.getObjectAsBytes(any(GetObjectRequest.class))).thenThrow(status(403, "AccessDenied"));
+    when(s3.getObject(any(GetObjectRequest.class))).thenThrow(status(403, "AccessDenied"));
+
+    S3StorageService strict = new S3StorageService(s3, "bkt", "", false);
+    assertThatThrownBy(() -> strict.exists("k")).isInstanceOf(S3Exception.class);
+    assertThatThrownBy(() -> strict.download("k")).isInstanceOf(S3Exception.class);
+    assertThatThrownBy(() -> strict.openStream("k")).isInstanceOf(S3Exception.class);
+
+    S3StorageService lenient = new S3StorageService(s3, "bkt", "", true);
+    assertThat(lenient.exists("k")).isFalse();
+    assertThat(lenient.download("k")).isEmpty();
+    assertThat(lenient.openStream("k")).isEmpty();
+  }
+
+  @Test
+  void downloadOrEmptySwallowsSdkExceptions() {
+    S3Client s3 = mock(S3Client.class);
+    when(s3.getObjectAsBytes(any(GetObjectRequest.class)))
+        .thenThrow(status(500, "InternalError"))
+        .thenThrow(SdkClientException.create("no route"));
+
+    S3StorageService service = new S3StorageService(s3, "bkt", "");
+    assertThat(service.downloadOrEmpty("k1")).isEmpty();
+    assertThat(service.downloadOrEmpty("k2")).isEmpty();
   }
 
   @Test
@@ -124,7 +201,8 @@ class S3StorageServiceTest {
 
     when(s3.getObject(any(GetObjectRequest.class)))
         .thenReturn(responseStream)
-        .thenThrow(NoSuchKeyException.builder().message("missing").build());
+        .thenThrow(NoSuchKeyException.builder().message("missing").build())
+        .thenThrow(status(404, "NotFound"));
 
     S3StorageService service = new S3StorageService(s3, "bkt", "");
     Optional<ResponseInputStream<GetObjectResponse>> opened =
@@ -134,6 +212,7 @@ class S3StorageServiceTest {
       assertThat(stream.readAllBytes()).isEqualTo(expected);
     }
     assertThat(service.openStream("templates/absent.pdf")).isEmpty();
+    assertThat(service.openStream("templates/absent404.pdf")).isEmpty();
   }
 
   @Test

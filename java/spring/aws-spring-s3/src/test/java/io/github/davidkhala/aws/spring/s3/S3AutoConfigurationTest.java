@@ -18,6 +18,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 class S3AutoConfigurationTest {
@@ -42,7 +43,29 @@ class S3AutoConfigurationTest {
 
           S3StorageFactory factory = context.getBean(S3StorageFactory.class);
           assertThat(factory.forBucket("uploads").bucket()).isEqualTo("uploads");
+          assertThat(factory.forBucketIfConfigured(" ")).isEmpty();
+          assertThat(factory.forBucketIfConfigured("reports")).isPresent();
         });
+  }
+
+  @Test
+  void appliesS3ClientBuilderCustomizerAndTreatForbiddenAsAbsent() {
+    contextRunner
+        .withPropertyValues("aws.spring.s3.treat-forbidden-as-absent=true")
+        .withBean(
+            S3ClientBuilderCustomizer.class, () -> builder -> builder.region(Region.AP_EAST_1))
+        .run(context -> {
+          assertThat(context.getBean(S3Client.class).serviceClientConfiguration().region())
+              .isEqualTo(Region.AP_EAST_1);
+        });
+
+    S3Client mockClient = mock(S3Client.class);
+    when(mockClient.headObject(
+            any(software.amazon.awssdk.services.s3.model.HeadObjectRequest.class)))
+        .thenThrow(S3Exception.builder().statusCode(403).message("AccessDenied").build());
+
+    S3StorageFactory factory = new S3StorageFactory(mockClient, "", true);
+    assertThat(factory.forBucket("templates").exists("missing.xlsx")).isFalse();
   }
 
   @Test

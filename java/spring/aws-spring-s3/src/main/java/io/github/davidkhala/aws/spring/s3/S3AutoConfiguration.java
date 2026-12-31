@@ -3,6 +3,7 @@ package io.github.davidkhala.aws.spring.s3;
 import io.github.davidkhala.aws.spring.core.AwsClientSupport;
 import io.github.davidkhala.aws.spring.core.AwsCoreAutoConfiguration;
 import io.github.davidkhala.aws.spring.core.AwsProperties;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -30,7 +31,8 @@ public class S3AutoConfiguration {
   public S3Client s3Client(
       S3Properties properties,
       AwsProperties awsProperties,
-      AwsCredentialsProvider credentialsProvider) {
+      AwsCredentialsProvider credentialsProvider,
+      ObjectProvider<S3ClientBuilderCustomizer> customizers) {
     S3Configuration s3Config =
         S3Configuration.builder().pathStyleAccessEnabled(properties.pathStyleAccess()).build();
 
@@ -45,12 +47,15 @@ public class S3AutoConfiguration {
                 properties.apiCallAttemptTimeout())
             .serviceConfiguration(s3Config);
 
+    customizers.orderedStream().forEach(customizer -> customizer.customize(builder));
+
     return builder.build();
   }
 
   @Bean
   @ConditionalOnMissingBean
   public S3StorageFactory s3StorageFactory(S3Client s3Client, S3Properties properties) {
-    return new S3StorageFactory(s3Client, properties.kmsKeyId());
+    return new S3StorageFactory(
+        s3Client, properties.kmsKeyId(), properties.treatForbiddenAsAbsent());
   }
 }

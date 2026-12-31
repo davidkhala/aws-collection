@@ -8,6 +8,7 @@ dependencies {
     }
 
     implementation platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
+    implementation 'org.slf4j:slf4j-api'
 
     annotationProcessor platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'

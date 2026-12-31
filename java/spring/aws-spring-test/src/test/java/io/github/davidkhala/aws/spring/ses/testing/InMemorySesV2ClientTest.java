@@ -15,16 +15,14 @@ class InMemorySesV2ClientTest {
   @Test
   void recordsSentRequestsAndSupportsFailureInjection() {
     InMemorySesV2Client client = new InMemorySesV2Client();
-    SesEmailService service =
-        new SesEmailService(client, "noreply@example.com", "default-cfg", "[SQCC]");
+    SesEmailService service = new SesEmailService(client, "noreply@example.com", "default-cfg");
 
     SendEmailResponse r1 =
         service.send(SesEmailRequest.html(List.of("u@example.com"), "Notice", "<p>Hi</p>"));
     assertThat(r1.messageId()).isEqualTo("in-memory-msg-1");
     assertThat(client.sentRequests()).hasSize(1);
     assertThat(client.lastRequest()).isPresent();
-    assertThat(client.lastRequest().get().content().simple().subject().data())
-        .isEqualTo("[SQCC]Notice");
+    assertThat(client.lastRequest().get().content().simple().subject().data()).isEqualTo("Notice");
 
     client.setNextFailure(SesV2Exception.builder().statusCode(400).message("bad").build());
     assertThatThrownBy(() -> service.send(SesEmailRequest.text(List.of("u@example.com"), "S", "B")))

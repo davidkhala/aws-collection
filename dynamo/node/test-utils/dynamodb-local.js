@@ -12,7 +12,7 @@ export class DynamoDBLocalController extends Controller {
 		super();
 		this.container = new GenericContainer('amazon/dynamodb-local:latest')
 			.withExposedPorts(PORT)
-			.withWaitStrategy(Wait.forLogMessage('Initializing DynamoDB Local'));
+			.withWaitStrategy(Wait.forHttp('/', PORT).forStatusCodeMatching(status => status < 500));
 	}
 
 	get port() {

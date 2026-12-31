@@ -11,7 +11,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param endpoint optional SES endpoint override URL
  * @param fromAddress default verified sender email address
  * @param configurationSet optional default SES configuration set name
- * @param subjectPrefix optional non-production subject prefix (preserved verbatim, never trimmed)
  * @param apiCallTimeout optional SES-specific total API call timeout
  * @param apiCallAttemptTimeout optional SES-specific single-attempt timeout
  */
@@ -22,7 +21,6 @@ public record SesProperties(
     String endpoint,
     String fromAddress,
     String configurationSet,
-    String subjectPrefix,
     Duration apiCallTimeout,
     Duration apiCallAttemptTimeout) {
 
@@ -32,6 +30,5 @@ public record SesProperties(
     endpoint = endpoint == null ? "" : endpoint.trim();
     fromAddress = fromAddress == null ? "" : fromAddress.trim();
     configurationSet = configurationSet == null ? "" : configurationSet.trim();
-    subjectPrefix = subjectPrefix == null ? "" : subjectPrefix;
   }
 }

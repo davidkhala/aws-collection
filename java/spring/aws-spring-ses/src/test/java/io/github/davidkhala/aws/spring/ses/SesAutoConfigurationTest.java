@@ -26,15 +26,15 @@ class SesAutoConfigurationTest {
         .withPropertyValues(
             "aws.spring.ses.region=ap-southeast-1",
             "aws.spring.ses.from-address=noreply@example.com",
-            "aws.spring.ses.configuration-set=default-set",
-            "aws.spring.ses.subject-prefix=[SQCC]")
+            "aws.spring.ses.configuration-set=default-set")
         .run(context -> {
           assertThat(context).hasSingleBean(SesV2Client.class);
           assertThat(context).hasSingleBean(SesEmailService.class);
           assertThat(context.getBean(SesV2Client.class).serviceClientConfiguration().region())
               .isEqualTo(Region.AP_SOUTHEAST_1);
           assertThat(context.getBean(SesEmailService.class).isConfigured()).isTrue();
-          assertThat(context.getBean(SesProperties.class).subjectPrefix()).isEqualTo("[SQCC]");
+          assertThat(context.getBean(SesProperties.class).configurationSet())
+              .isEqualTo("default-set");
         });
   }
 
@@ -74,7 +74,7 @@ class SesAutoConfigurationTest {
   @Test
   void backsOffWhenCustomBeansAreProvided() {
     SesV2Client customClient = mock(SesV2Client.class);
-    SesEmailService customService = new SesEmailService(customClient, "a@b.com", "", "");
+    SesEmailService customService = new SesEmailService(customClient, "a@b.com", "");
 
     contextRunner
         .withPropertyValues("aws.spring.ses.region=ap-southeast-1")

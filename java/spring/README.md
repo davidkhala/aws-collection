@@ -8,7 +8,7 @@ Lightweight Spring Boot 4 / Java 25 auto-configuration starters wrapping the off
 |---|---|
 | `io.github.davidkhala:aws-spring-core` | Shared `aws.spring.*` properties, `DefaultCredentialsProvider` (`sts` on runtime classpath for EKS Pod Identity / IRSA), and client builder helpers |
 | `io.github.davidkhala:aws-spring-s3` | `S3Client` (`S3ClientBuilderCustomizer`) + `S3StorageFactory` auto-configuration and bucket-bound `S3StorageService` (`aws.spring.s3.*`, conditional puts, 403-as-absent option) |
-| `io.github.davidkhala:aws-spring-ses` | `SesV2Client` (`SesV2ClientBuilderCustomizer`) + `SesEmailService` auto-configuration, centralized subject prefixing (simple + raw MIME), and `SesEmailSupport` (`aws.spring.ses.*`) |
+| `io.github.davidkhala:aws-spring-ses` | `SesV2Client` (`SesV2ClientBuilderCustomizer`) + `SesEmailService` auto-configuration, simple + raw MIME sending, and generic `SesEmailSupport` helpers (`aws.spring.ses.*`) |
 | `io.github.davidkhala:aws-spring-test` | In-memory AWS SDK v2 test doubles (`InMemoryS3Client`, `InMemorySesV2Client`) |
 
 ## Usage (Gradle)
@@ -19,9 +19,9 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.github.davidkhala:aws-spring-s3:0.2.0'
-    implementation 'io.github.davidkhala:aws-spring-ses:0.2.0'
-    testImplementation 'io.github.davidkhala:aws-spring-test:0.2.0'
+    implementation 'io.github.davidkhala:aws-spring-s3:0.3.0'
+    implementation 'io.github.davidkhala:aws-spring-ses:0.3.0'
+    testImplementation 'io.github.davidkhala:aws-spring-test:0.3.0'
 }
 ```
 
@@ -51,12 +51,12 @@ public class ReportStorage {
 
 ### `SesEmailService` & `SesV2ClientBuilderCustomizer`
 
-`SesAutoConfiguration` registers `SesV2Client` and `SesEmailService`. Applications can customize the client builder (for example, hardcoding `Region.AP_SOUTHEAST_1` in code) via a `SesV2ClientBuilderCustomizer` bean:
+`SesAutoConfiguration` registers `SesV2Client` and `SesEmailService`. Applications can customize the client builder (for example, pinning a region in code) via a `SesV2ClientBuilderCustomizer` bean:
 
 ```java
 @Bean
 public SesV2ClientBuilderCustomizer sesRegionCustomizer() {
-  return builder -> builder.region(Region.AP_SOUTHEAST_1);
+  return builder -> builder.region(Region.US_EAST_1);
 }
 ```
 
@@ -79,7 +79,6 @@ aws:
       enabled: true
       from-address: ${AWS_SES_FROM_ADDRESS:}
       configuration-set: ${AWS_SES_CONFIGURATION_SET:}
-      subject-prefix: ${AWS_SES_SUBJECT_PREFIX:}
 ```
 
 ## Local Verification
@@ -92,4 +91,4 @@ aws:
 
 1. Verify namespace `io.github.davidkhala` in [Sonatype Central Portal](https://central.sonatype.com/).
 2. Configure the 5 GitHub Actions repository secrets (`MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_IN_MEMORY_KEY`, `SIGNING_IN_MEMORY_KEY_ID`, `SIGNING_IN_MEMORY_KEY_PASSWORD`), for example via `java-common/scripts/maven_central_setup.py apply --repo davidkhala/aws-collection`.
-3. Push a tag matching `java-spring-v*` (for example `java-spring-v0.2.0`) or trigger `workflow_dispatch` on `.github/workflows/java-spring.yaml` (which publishes via `davidkhala/publish-maven-central@main`).
+3. Push a tag matching `java-spring-v*` (for example `java-spring-v0.3.0`) or trigger `workflow_dispatch` on `.github/workflows/java-spring.yaml` (which publishes via `davidkhala/publish-maven-central@main`).

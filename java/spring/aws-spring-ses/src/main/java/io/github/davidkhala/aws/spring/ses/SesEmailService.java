@@ -12,52 +12,53 @@ import software.amazon.awssdk.services.sesv2.model.RawMessage;
 import software.amazon.awssdk.services.sesv2.model.SendEmailRequest;
 import software.amazon.awssdk.services.sesv2.model.SendEmailResponse;
 
-/**
- * Stateless Amazon SES v2 email sender enforcing centralized subject prefixing across both simple
- * and raw MIME messages.
- */
+/** Stateless Amazon SES v2 email sender for simple and raw MIME messages. */
 public class SesEmailService {
 
   private final SesV2Client sesClient;
   private final String defaultFromAddress;
   private final String defaultConfigurationSet;
-  private final String subjectPrefix;
 
-  /** Creates a service from a {@link SesV2Client} and {@link SesProperties}. */
+  /**
+   * Creates a service from a {@link SesV2Client} and {@link SesProperties}.
+   *
+   * @param sesClient configured AWS SDK v2 SES v2 client
+   * @param properties SES properties supplying default sender and configuration set
+   */
   public SesEmailService(SesV2Client sesClient, SesProperties properties) {
-    this(
-        sesClient,
-        properties.fromAddress(),
-        properties.configurationSet(),
-        properties.subjectPrefix());
+    this(sesClient, properties.fromAddress(), properties.configurationSet());
   }
 
   /**
-   * Creates a service with explicit default sender, configuration set, and subject prefix.
+   * Creates a service with explicit default sender and configuration set.
    *
    * @param sesClient configured AWS SDK v2 SES v2 client
    * @param defaultFromAddress default verified sender address
    * @param defaultConfigurationSet optional default SES configuration set
-   * @param subjectPrefix optional non-production subject prefix (applied verbatim, never trimmed)
    */
   public SesEmailService(
-      SesV2Client sesClient,
-      String defaultFromAddress,
-      String defaultConfigurationSet,
-      String subjectPrefix) {
+      SesV2Client sesClient, String defaultFromAddress, String defaultConfigurationSet) {
     this.sesClient = Objects.requireNonNull(sesClient, "sesClient must not be null");
     this.defaultFromAddress = defaultFromAddress == null ? "" : defaultFromAddress.trim();
     this.defaultConfigurationSet =
         defaultConfigurationSet == null ? "" : defaultConfigurationSet.trim();
-    this.subjectPrefix = subjectPrefix == null ? "" : subjectPrefix;
   }
 
-  /** Returns {@code true} when a non-blank default sender address is configured. */
+  /**
+   * Returns whether a default sender address is configured.
+   *
+   * @return {@code true} when a non-blank default sender address is configured
+   */
   public boolean isConfigured() {
     return !defaultFromAddress.isBlank();
   }
 
-  /** Sends a simple HTML and/or plain-text email via AWS SES v2. */
+  /**
+   * Sends a simple HTML and/or plain-text email via AWS SES v2.
+   *
+   * @param request the email request
+   * @return the SES response
+   */
   public SendEmailResponse send(SesEmailRequest request) {
     Objects.requireNonNull(request, "request must not be null");
 
@@ -90,11 +91,7 @@ public class SesEmailService {
 
     Message message =
         Message.builder()
-            .subject(
-                Content.builder()
-                    .charset("UTF-8")
-                    .data(SesEmailSupport.applySubjectPrefix(request.subject(), subjectPrefix))
-                    .build())
+            .subject(Content.builder().charset("UTF-8").data(request.subject()).build())
             .body(bodyBuilder.build())
             .build();
 
@@ -114,20 +111,21 @@ public class SesEmailService {
   }
 
   /**
-   * Sends a raw MIME email via AWS SES v2, applying the configured {@code subjectPrefix} to its
-   * {@code Subject:} header if present.
+   * Sends a raw MIME email via AWS SES v2, verbatim.
+   *
+   * @param rawMimeBytes the complete MIME message
+   * @return the SES response
    */
   public SendEmailResponse sendRaw(byte[] rawMimeBytes) {
     if (rawMimeBytes == null || rawMimeBytes.length == 0) {
       throw new IllegalArgumentException("rawMimeBytes must not be empty");
     }
-    byte[] prefixed = SesEmailSupport.applyRawMimeSubjectPrefix(rawMimeBytes, subjectPrefix);
 
     SendEmailRequest.Builder reqBuilder =
         SendEmailRequest.builder()
             .content(
                 EmailContent.builder()
-                    .raw(RawMessage.builder().data(SdkBytes.fromByteArray(prefixed)).build())
+                    .raw(RawMessage.builder().data(SdkBytes.fromByteArray(rawMimeBytes)).build())
                     .build());
 
     if (!defaultFromAddress.isBlank()) {

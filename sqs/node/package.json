@@ -11,7 +11,9 @@
   },
   "devDependencies": {
     "mocha": "latest",
-    "@davidkhala/light": "latest"
+    "@davidkhala/light": "latest",
+    "testcontainers": "latest",
+    "@testcontainers/localstack": "latest"
   },
   "type": "module"
 }

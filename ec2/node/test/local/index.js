@@ -1,13 +1,21 @@
-import './env.js';
 import assert from 'node:assert/strict';
 import {RunInstancesCommand, TerminateInstancesCommand} from '@aws-sdk/client-ec2';
 import EC2 from '../../index.js';
+import {LocalStackController} from '../../test-utils/localstack.js';
 
 describe('ec2 (local)', function () {
-	this.timeout(30000);
-	const ec2 = new EC2();
+	this.timeout(300000);
+	const localstack = new LocalStackController();
+	let ec2;
 
-	after(() => ec2.disconnect());
+	before(async () => {
+		await localstack.start();
+		ec2 = new EC2();
+	});
+	after(async () => {
+		await ec2.disconnect();
+		await localstack.stop();
+	});
 
 	it('list regions', async () => {
 		const regions = await ec2.regions();

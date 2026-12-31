@@ -1,12 +1,20 @@
-import './env.js';
 import assert from 'node:assert/strict';
 import {AWSKMS} from '../../kms.js';
+import {LocalStackController} from '../../test-utils/localstack.js';
 
 describe('kms (local)', function () {
-	this.timeout(30000);
-	const kms = new AWSKMS();
+	this.timeout(300000);
+	const localstack = new LocalStackController();
+	let kms;
 
-	after(() => kms.disconnect());
+	before(async () => {
+		await localstack.start();
+		kms = new AWSKMS();
+	});
+	after(async () => {
+		await kms.disconnect();
+		await localstack.stop();
+	});
 
 	it('key lifecycle: create, list, sign, verify, schedule deletion', async () => {
 		const {KeyId} = await kms.createEC();

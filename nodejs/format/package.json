@@ -11,7 +11,10 @@
     "@aws-sdk/client-sts": "latest"
   },
   "devDependencies": {
-    "mocha": "latest"
+    "mocha": "latest",
+    "@davidkhala/light": "latest",
+    "testcontainers": "latest",
+    "@testcontainers/localstack": "latest"
   },
   "publishConfig": {
     "access": "public"

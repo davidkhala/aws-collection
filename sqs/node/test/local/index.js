@@ -1,13 +1,21 @@
-import './env.js';
 import assert from 'node:assert/strict';
 import {SQS} from '../../sqs.js';
+import {LocalStackController} from '../../test-utils/localstack.js';
 
 describe('sqs (local)', function () {
-	this.timeout(60000);
-	const sqs = new SQS();
+	this.timeout(300000);
+	const localstack = new LocalStackController();
 	const name = `local-test-${Date.now()}`;
+	let sqs;
 
-	after(() => sqs.disconnect());
+	before(async () => {
+		await localstack.start();
+		sqs = new SQS();
+	});
+	after(async () => {
+		await sqs.disconnect();
+		await localstack.stop();
+	});
 
 	it('standard queue: create, send, receive, delete, destroy', async () => {
 		const QueueUrl = await sqs.createSync(name);

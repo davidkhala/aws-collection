@@ -7,7 +7,10 @@
   },
   "type": "module",
   "devDependencies": {
-    "mocha": "latest"
+    "mocha": "latest",
+    "@davidkhala/light": "latest",
+    "testcontainers": "latest",
+    "@testcontainers/localstack": "latest"
   },
   "scripts": {
     "test": "mocha test",

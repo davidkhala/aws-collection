@@ -11,7 +11,10 @@
     "test:local": "mocha test/local"
   },
   "devDependencies": {
-    "mocha": "latest"
+    "mocha": "latest",
+    "@davidkhala/light": "latest",
+    "testcontainers": "latest",
+    "@testcontainers/localstack": "latest"
   },
   "type": "module"
 }

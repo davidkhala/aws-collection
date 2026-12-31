@@ -1,14 +1,22 @@
-import './env.js';
 import assert from 'node:assert/strict';
 import {DynamoManager} from '../../manage.js';
+import {DynamoDBLocalController} from '../../test-utils/dynamodb-local.js';
 
 describe('DynamoManager (dynamodb-local)', function () {
-	this.timeout(30000);
+	this.timeout(300000);
+	const controller = new DynamoDBLocalController();
 	const TableName = `local-test-${Date.now()}`;
-	const dynamo = new DynamoManager(TableName);
-	dynamo.localhost();
+	let dynamo;
 
-	after(() => dynamo.disconnect());
+	before(async () => {
+		await controller.start();
+		dynamo = new DynamoManager(TableName);
+		dynamo.localhost(controller.port);
+	});
+	after(async () => {
+		await dynamo.disconnect();
+		await controller.stop();
+	});
 
 	it('table lifecycle: create, get, delete', async () => {
 		await dynamo.createSync([

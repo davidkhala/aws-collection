@@ -44,32 +44,23 @@ jobs:
       - run: npm install
       - run: npm test
 
-  # Runs `npm run test:local` against LocalStack / DynamoDB Local (see docker-compose.yml); no real AWS account involved.
+  # Runs `npm run test:local`; each suite starts its own LocalStack / DynamoDB Local container via testcontainers.
   local:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {module: nodejs/format, service: localstack, health: 'http://127.0.0.1:4566/_localstack/health'}
-          - {module: s3/node, service: localstack, health: 'http://127.0.0.1:4566/_localstack/health'}
-          - {module: sqs/node, service: localstack, health: 'http://127.0.0.1:4566/_localstack/health'}
-          - {module: kms/node, service: localstack, health: 'http://127.0.0.1:4566/_localstack/health'}
-          - {module: ec2/node, service: localstack, health: 'http://127.0.0.1:4566/_localstack/health'}
-          - {module: dynamo/node, service: dynamodb-local, health: 'http://127.0.0.1:8000'}
+        module: [nodejs/format, s3/node, sqs/node, kms/node, ec2/node, dynamo/node]
     runs-on: ubuntu-latest
     env:
       LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
     steps:
       - uses: actions/setup-node@main
         with:
           check-latest: true
           node-version: lts/*
       - uses: actions/checkout@main
-      - run: docker compose up -d ${{ matrix.service }}
-      - run: curl -s -o /dev/null --retry 30 --retry-delay 2 --retry-all-errors ${{ matrix.health }}
       - run: npm install
-        working-directory: ${{ matrix.module }}
       - run: npm run test:local
-        working-directory: ${{ matrix.module }}
-      - if: failure()
-        run: docker compose logs ${{ matrix.service }}

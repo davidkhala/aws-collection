@@ -39,6 +39,24 @@ jobs:
           working-directory: java/spring
           tasks: 'spotlessCheck test'
 
+  # Runs @Tag("integration") tests against LocalStack and aws-ses-v2-local via Testcontainers; the LocalStack-based tests are skipped when the token secret is unavailable.
+  integration:
+    name: Emulator Integration Tests (Java 25)
+    runs-on: ubuntu-latest
+    env:
+      LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25, Gradle wrapper, and run integrationTest
+        uses: davidkhala/setup-gradle@main
+        with:
+          java-version: '25'
+          gradle-version: wrapper
+          working-directory: java/spring
+          tasks: 'integrationTest'
+
   publish:
     name: Publish to Maven Central
     needs: verify

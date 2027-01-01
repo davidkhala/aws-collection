@@ -33,10 +33,28 @@ subprojects {
         }
     }
 
+    // `test` is Docker-free; tests tagged "integration" run against LocalStack via Testcontainers.
     tasks.named('test') {
-        useJUnitPlatform()
+        useJUnitPlatform {
+            excludeTags 'integration'
+        }
         testLogging {
             events 'failed'
+            exceptionFormat 'full'
+        }
+    }
+
+    tasks.register('integrationTest', Test) {
+        group = 'verification'
+        description = 'Runs @Tag("integration") tests against LocalStack (requires Docker and LOCALSTACK_AUTH_TOKEN)'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform {
+            includeTags 'integration'
+        }
+        environment 'LOCALSTACK_AUTH_TOKEN', System.getenv('LOCALSTACK_AUTH_TOKEN') ?: ''
+        testLogging {
+            events 'failed', 'skipped'
             exceptionFormat 'full'
         }
     }
